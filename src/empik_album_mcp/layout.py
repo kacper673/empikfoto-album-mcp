@@ -56,7 +56,7 @@ def crop_loss(slot_aspect: float, image_aspect: float) -> float:
 
 
 def _ratio_choices(n_total: int, ideal: float) -> list[float]:
-    extra = (0.38, 0.5, 0.62) if n_total <= 4 else (0.5, 0.62) if n_total == 5 else (0.5,)
+    extra = (0.38, 0.5, 0.62) if n_total <= 4 else (0.5, 0.62) if n_total == 5 else (0.5,) if n_total == 6 else ()
     return sorted({round(min(0.7, max(0.3, x)), 3) for x in (ideal, *extra)})
 
 
@@ -75,7 +75,7 @@ def _trees(ids: list[str], aspects: dict[str, float], n_total: int | None = None
                         yield {"type": "split", "direction": d, "ratio": r, "a": ta, "b": tb}, asp
 
 
-HERO_SHARE = {1: 1.0, 2: 0.55, 3: 0.5, 4: 0.4, 5: 0.34}
+HERO_SHARE = {1: 1.0, 2: 0.55, 3: 0.5, 4: 0.4, 5: 0.34, 6: 0.3, 7: 0.3}
 
 
 def score_layout(tree: dict, aspects: dict[str, float], hero: str | None, w: float, h: float,
@@ -87,6 +87,9 @@ def score_layout(tree: dict, aspects: dict[str, float], hero: str | None, w: flo
         score += crop_loss(rw / rh, aspects[pid])
         if min(rw, rh) < min_side:
             score += 2
+    if not hero and len(rs) == 2:
+        a, b = (rw * rh for _, _, rw, rh in rs.values())
+        score += abs(a - b) / total  # pairs should be equal (50/50)
     if hero:
         target = HERO_SHARE.get(len(rs), 0.3)
         share = rs[hero][2] * rs[hero][3] / total
@@ -97,7 +100,7 @@ def score_layout(tree: dict, aspects: dict[str, float], hero: str | None, w: flo
 
 
 def best_layout(ids: list[str], aspects: dict[str, float], hero: str | None = None, w: float = 216,
-                h: float = 216, padding: float = 10, gutter: float = 4, keep_order: bool = True) -> tuple[dict, float]:
+                h: float = 216, padding: float = 0, gutter: float = 4, keep_order: bool = True) -> tuple[dict, float]:
     """Search every slicing tree that keeps ``ids`` in reading order (or, with
     ``keep_order=False`` and up to 4 photos, in any order) and return the one that
     crops least while giving ``hero`` the biggest slot."""
@@ -107,8 +110,8 @@ def best_layout(ids: list[str], aspects: dict[str, float], hero: str | None = No
         return min(results, key=lambda r: r[1])
     if not ids:
         raise ValueError("no photos")
-    if len(ids) > 6:
-        raise ValueError("at most 6 photos per page")
+    if len(ids) > 7:
+        raise ValueError("at most 7 photos per page")
     best: tuple[float, dict] | None = None
     for tree, _ in _trees(ids, aspects):
         s = score_layout(tree, aspects, hero, w, h, padding, gutter)

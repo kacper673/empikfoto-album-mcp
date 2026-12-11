@@ -68,18 +68,22 @@ na stronie produktu), a potem `copy_design` z oryginału do kopii. Oryginał zos
 ## Styl albumów
 
 Domyślny styl (jak ma wyglądać album: selekcja, układ stron, okładka, kolory) jest opisany
-w [`STYLE.md`](STYLE.md). Przy prośbie o ułożenie albumu warto poprosić asystenta, żeby się
-nim kierował.
+w [`STYLE.md`](STYLE.md). Serwer stosuje go automatycznie: instrukcje dla asystenta streszczają
+ten plik, narzędzie `get_style_guide` zwraca go w całości, a domyślne ustawienia `set_page`
+wynikają z niego. Strony mają domyślnie zdjęcia do krawędzi, odstępy 3 mm w parach i 4 mm
+w siatkach, białe tło i równe pary. Zmiana stylu to edycja `STYLE.md` (i w razie potrzeby
+wartości domyślnych w `album.py`).
 
 ## Narzędzia
 
 | Narzędzie | Co robi |
 |---|---|
+| `get_style_guide` | zwraca `STYLE.md`, czyli styl, którym asystent ma się kierować |
 | `open_design` | wczytuje projekt, zwraca strony, rozkładówki i wykorzystanie zdjęć |
-| `list_photos` | metadane wszystkich zdjęć (czas lokalny, kolor, jasność, ostrość, duplikaty, wydarzenia) |
+| `list_photos` | metadane wszystkich zdjęć (czas lokalny, kolor, jasność, ostrość, duplikaty, serie ujęć, wydarzenia) |
 | `contact_sheet` | arkusz miniatur z numerami zdjęć |
 | `view_photo` | pojedyncze zdjęcie (500 px) |
-| `set_page` | układa stronę z podanych zdjęć (zdjęcie wiodące, tło, marginesy, punkt ostrości) |
+| `set_page` | układa stronę z 0–7 zdjęć (zdjęcie wiodące, tło, marginesy, punkt ostrości) |
 | `set_text` | tytuł na okładce / tekst na grzbiecie |
 | `set_background` | kolor tła strony |
 | `preview` | podgląd rozkładówek z lokalnego szkicu |

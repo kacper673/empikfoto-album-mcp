@@ -24,5 +24,8 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/empik_album_mcp"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"STYLE.md" = "empik_album_mcp/STYLE.md"
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]

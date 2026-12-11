@@ -109,6 +109,16 @@ def analyze(client: AntigroClient, draft: Draft, tz_offset_hours: float = 0, gap
         if p.taken:
             key = p.taken.isoformat()
             seen_ts[key] = seen_ts.get(key, 0) + 1
+    # series: shots of one scene taken within 2 minutes -> candidates for an equal pair (STYLE.md)
+    series, prev_t = 0, None
+    for r, p in zip(rows, draft.photos):
+        if p.taken and prev_t and (p.taken - prev_t).total_seconds() <= 120:
+            r["series"] = series
+            prev_row = rows[r["n"] - 2]
+            prev_row.setdefault("series", series)
+        else:
+            series += 1
+        prev_t = p.taken
     for r, p in zip(rows, draft.photos):
         if p.taken and seen_ts[p.taken.isoformat()] >= 3:
             r["note"] = "same timestamp as other photos - probably received/forwarded, date unreliable"

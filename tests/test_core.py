@@ -24,13 +24,13 @@ def make_draft(inner=6):
     for i in range(4, 4 + inner):
         pages[str(i)] = page(str(i))
     assets = {f"a{i}": {"id": f"a{i}", "widthPx": 4000 if i % 2 else 3000, "heightPx": 3000 if i % 2 else 4000,
-                        "url": f"https://x/{i}.jpg"} for i in range(1, 9)}
+                        "url": f"https://x/{i}.jpg"} for i in range(1, 10)}
     editor = {"creator": {"work": {"currentProjectId": "P", "projectsGroup": {"P": {"pagesIds": list(pages), "pagesGroup": pages}}},
                           "resources": {"assets": {"itemsIds": list(assets), "itemsGroup": assets}}}}
     kinds = {"1": "front", "2": "back", "3": "spine", **{str(i): "inner" for i in range(4, 4 + inner)}}
     d = Draft("0" * 32, {"designTypeCode": "test"}, editor, 1, kinds)
     d.photos = [Photo(i, f"a{i}", f"IMG_{i}.jpg", assets[f"a{i}"]["widthPx"], assets[f"a{i}"]["heightPx"],
-                      datetime(2025, 8, 1, i, tzinfo=timezone.utc), None, assets[f"a{i}"]["url"]) for i in range(1, 9)]
+                      datetime(2025, 8, 1, i, tzinfo=timezone.utc), None, assets[f"a{i}"]["url"]) for i in range(1, 10)]
     return d
 
 
@@ -112,3 +112,24 @@ def test_texts():
 def test_spine_rejects_photos():
     with pytest.raises(ValueError):
         make_draft().set_page("spine", [1])
+
+
+def test_style_defaults_full_bleed_white_and_equal_pairs():
+    d = make_draft()
+    d.pages["5"]["selectedBackgroundColor"] = "#492420"
+    d.set_page("2", [2, 4])  # two portraits
+    pg = d.pages["5"]
+    assert pg["selectedBackgroundColor"] == "#ffffff"
+    coll = next(v for v in pg["itemsGroup"].values() if v["type"] == "Collage")
+    assert coll["params"]["padding"] == 0 and coll["params"]["gutter"] == 3
+    slots = [v for v in pg["itemsGroup"].values() if v["type"] == "ImageSlot"]
+    widths = sorted(s["vertices"][2]["x"] - s["vertices"][0]["x"] for s in slots)
+    assert abs(widths[0] - widths[1]) < 1  # equal 50/50 pair
+    d.set_page("3", [1, 2, 3, 4, 5, 6, 7], hero=1)
+    coll = next(v for v in d.pages["6"]["itemsGroup"].values() if v["type"] == "Collage")
+    assert coll["params"]["gutter"] == 4 and len(d.page_photos("6")) == 7
+
+
+def test_style_guide_is_available():
+    from empik_album_mcp.server import style_guide_text
+    assert "STYLE" in style_guide_text() or "Styl" in style_guide_text()

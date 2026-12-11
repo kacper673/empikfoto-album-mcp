@@ -37,15 +37,20 @@ Workflow
 5. save - writes the draft. It refuses if the design changed meanwhile; the user must not edit the same
    design in the browser while you work. Tell the user to reload the creator tab afterwards.
 
-Default curation style (adjust to what the user asks for)
-- Keep chronology at chapter level (trip days / events), but inside a chapter group by theme and colour:
-  similar subjects and palettes on the same spread; night photos together.
-- Pick the strongest, most artistic frames as full-bleed single pages (1 photo => padding 0), and
-  pair them with a facing page holding 2-4 related everyday photos.
-- Prefer equal pairs of same-orientation photos; mix orientations only in 3-5 photo grids with a hero.
-- Use everyday/people photos too, but drop duplicates, bursts, screenshots, blurry and dull shots.
-- A darker background colour (e.g. #1c2331) suits pages of night photos; most pages stay white.
-- Use the time-zone offset of the trip when reading times (photo times are stored in UTC).
+Album style: follow STYLE.md (call get_style_guide before planning a book). In short:
+- Story about people and places. Select ~40-50% of photos; group photos and everyday moments count.
+- Similar shots of one scene are NOT duplicates: put them side by side as an equal pair (diptych).
+  Drop only true duplicates, screenshots, blurry/dark/accidental and "technical" shots.
+- Chapters by place in travel order; inside a chapter group by theme, mood and colour, not by the hour.
+- Open and close the book with the best group photos, even out of chronology. Never repeat a photo.
+- Pages: ~1/3 single full-bleed photos, ~1/3 equal pairs, the rest grids of 3-4 (one hero, 30-50%)
+  and a few 5-7 photo "memory" pages. Two similar panoramas on facing pages read as one wide image.
+- Full bleed (padding 0), thin white gutters (3 mm for pairs, 4 mm otherwise), white background.
+  These are set_page defaults; change them only if the user asks.
+- One palette per spread; keep night photos away from bright daytime ones.
+- Front cover: one photo (the crew or the most characteristic scene), no title unless asked;
+  a requested title uses red #b93131 Tektur Bold at the top (set_text default).
+- Use the trip's time-zone offset when reading times (photo times are stored in UTC).
 - Never save over the user's original design unless they asked; offer copy_design into a new design
   (create_design) for experiments.
 """
@@ -64,6 +69,16 @@ def tool(fn):
         except httpx.HTTPError as e:
             raise ToolError(f"Network error: {e}") from e
     return mcp.tool()(wrapper)
+
+
+def style_guide_text() -> str:
+    """STYLE.md ships inside the package; in a source checkout it sits at the repository root."""
+    for path in (Path(__file__).with_name("STYLE.md"), Path(__file__).resolve().parents[2] / "STYLE.md"):
+        if path.exists():
+            return path.read_text(encoding="utf-8")
+    return "STYLE.md not found; follow the style summary in the server instructions."
+
+
 client = AntigroClient()
 drafts: dict[str, Draft] = {}
 settings: dict[str, float] = {}
@@ -97,6 +112,13 @@ def _parse_range(spec: str | None, maximum: int) -> list[int]:
 
 
 DesignArg = Annotated[str, Field(description="Creator link (…clientDesignId=…) or the 32-character design id")]
+
+
+@tool
+def get_style_guide() -> str:
+    """The user's photo-book style (STYLE.md): selection, structure, page layouts, colour, cover.
+    Read it before planning an album."""
+    return style_guide_text()
 
 
 @tool
@@ -142,11 +164,11 @@ def view_photo(design: DesignArg, photo: int) -> Image:
 @tool
 def set_page(design: DesignArg,
              page: Annotated[str, Field(description="'front', 'back' or inner page number ('Strona N')")],
-             photos: Annotated[list[int], Field(description="Photo numbers in reading order, 0-6 photos; [] empties the page")],
+             photos: Annotated[list[int], Field(description="Photo numbers in reading order, 0-7 photos; [] empties the page")],
              hero: Annotated[int | None, Field(description="Photo that should get the largest slot")] = None,
-             background: Annotated[str | None, Field(description="Page colour like '#ffffff'")] = None,
-             padding_mm: Annotated[float | None, Field(description="Page margin; default 0 for one photo, else 10")] = None,
-             gutter_mm: float = 4,
+             background: Annotated[str | None, Field(description="Page colour; default white as in STYLE.md, None keeps the current one")] = "#ffffff",
+             padding_mm: Annotated[float | None, Field(description="Page margin in mm; default 0 (full bleed)")] = None,
+             gutter_mm: Annotated[float | None, Field(description="White gap between photos in mm; default 3 for pairs, 4 otherwise")] = None,
              focus: Annotated[dict[str, list[float]] | None, Field(description="Per-photo focal point {'12': [0.5, 0.3]} (x, y in 0..1)")] = None,
              keep_order: Annotated[bool, Field(description="False lets the layout reorder up to 4 photos to crop less")] = True) -> str:
     """Lay out a page in the local draft. The layout (collage tree) is chosen automatically to crop as
@@ -163,7 +185,8 @@ def set_text(design: DesignArg,
              text: str, color: str | None = None,
              font_size: float | None = None,
              top_mm: Annotated[float | None, Field(description="Distance of the title box from the top edge (default 26 mm)")] = None) -> str:
-    """Set the spine text, or add/replace a single title text box on a page (e.g. the front cover)."""
+    """Set the spine text, or add/replace a single title text box on a page (e.g. the front cover).
+    Default title look follows STYLE.md: red #b93131 Tektur Bold, centred near the top."""
     return f"text set on {_draft(design).set_text(page, text, color, font_size, top_mm)}"
 
 

@@ -10,11 +10,21 @@ from .api import AntigroClient, asset_item_from_registry, decode_editor_data, ra
 
 COVER_TYPES = {"FRONT_COVER": "front", "BACK_COVER": "back", "SPINE": "spine"}
 
+# Defaults follow STYLE.md: full-bleed pages, thin white gutters, white background.
+DEFAULT_BACKGROUND = "#ffffff"
+DEFAULT_PADDING_MM = 0.0
+TITLE_COLOR = "#b93131"  # red Tektur Bold title, as on the author's "OMAN" cover
+
+
+def default_gutter(n_photos: int) -> float:
+    return 3.0 if n_photos == 2 else 4.0
+
+
 TITLE_TEMPLATE = {
     "isStatic": False, "isMovable": True, "allowRotate": True, "isRemovable": True,
     "type": "Text", "name": "Text",
     "params": {
-        "fill": "#ffffff", "fillOpacity": 100, "fontSize": 20, "fontFamily": "tektur-bold", "fontId": "tektur",
+        "fill": TITLE_COLOR, "fillOpacity": 100, "fontSize": 20, "fontFamily": "tektur-bold", "fontId": "tektur",
         "fontFile": "tektur-bold.woff", "fontType": "bold", "lineHeight": 100, "textDecoration": "none",
         "textAlign": "center", "textVertical": "top", "text": "", "defaultTemplateText": "",
         "isRequireChangeText": False, "hasEnabledVariants": False, "variantsParams": [], "allowChangeColor": True,
@@ -195,8 +205,9 @@ class Draft:
         return u
 
     # ---- editing -----------------------------------------------------------
-    def set_page(self, page: str | int, photos: list[int], hero: int | None = None, background: str | None = None,
-                 padding: float | None = None, gutter: float = 4, focus: dict[int, tuple[float, float]] | None = None,
+    def set_page(self, page: str | int, photos: list[int], hero: int | None = None,
+                 background: str | None = DEFAULT_BACKGROUND, padding: float | None = None,
+                 gutter: float | None = None, focus: dict[int, tuple[float, float]] | None = None,
                  keep_order: bool = True) -> dict:
         pid = self.resolve_page(page)
         if self.page_kinds[pid] == "spine":
@@ -209,7 +220,9 @@ class Draft:
             raise ValueError("hero must be one of photos")
         w, h = self.page_size(pid)
         if padding is None:
-            padding = 0 if len(photos) == 1 else 10
+            padding = DEFAULT_PADDING_MM
+        if gutter is None:
+            gutter = default_gutter(len(photos))
         focus = focus or {}
         # remove old slots of this collage
         for k in [k for k, v in pg["itemsGroup"].items()
