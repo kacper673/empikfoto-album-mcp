@@ -1,0 +1,105 @@
+# empik-album-mcp
+
+Serwer [MCP](https://modelcontextprotocol.io), który pozwala asystentowi AI (np. Claude) układać
+fotoksiążki w kreatorze **Empik Foto** (`creator.empikfoto.pl`, silnik Antigro).
+
+Autouzupełnianie w kreatorze rozkłada zdjęcia po kolei albo według prostych filtrów. Ten serwer daje
+asystentowi to, czego potrzebuje do prawdziwej selekcji:
+
+- **widzi zdjęcia** (arkusze miniatur, pojedyncze zdjęcia) i ich metadane: lokalny czas, orientację,
+  dominujący kolor, jasność, ostrość, duplikaty i podział na wydarzenia,
+- **układa strony**: dobiera kolaż tak, żeby jak najmniej przycinać zdjęcia, a zdjęciu wiodącemu dać
+  najwięcej miejsca; najlepsze kadry idą na całą stronę bez marginesu,
+- **pokazuje podgląd** rozkładówek przed zapisem,
+- **zapisuje** projekt tak, że po odświeżeniu kreatora można go dalej ręcznie poprawiać.
+
+Nie składa zamówień i niczego nie dodaje do koszyka.
+
+> ⚠️ To nieoficjalne API, poznane przez analizę kreatora. Może przestać działać po zmianach po stronie
+> Antigro/Empik. Do odczytu i zapisu projektu wystarczy sam link (`clientDesignId`), **traktuj link do
+> projektu jak hasło**.
+
+## Instalacja
+
+Wymagany Python 3.10+.
+
+```bash
+git clone https://github.com/<twoje-konto>/empikfoto-album-mcp.git
+cd empikfoto-album-mcp
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -e .
+```
+
+### Claude Desktop
+
+`claude_desktop_config.json` (Ustawienia → Developer → Edit Config):
+
+```json
+{
+  "mcpServers": {
+    "empik-album": {
+      "command": "/pełna/ścieżka/do/empikfoto-album-mcp/.venv/bin/empik-album-mcp"
+    }
+  }
+}
+```
+
+Na Windows: `...\\.venv\\Scripts\\empik-album-mcp.exe`.
+
+### Claude Code
+
+```bash
+claude mcp add empik-album -- /pełna/ścieżka/do/.venv/bin/empik-album-mcp
+```
+
+## Jak używać
+
+1. Utwórz fotoksiążkę na empikfoto.pl, wgraj zdjęcia w kreatorze i skopiuj link z paska adresu
+   (`https://creator.empikfoto.pl/pl?clientDesignId=…`).
+2. **Zamknij kartę kreatora** (albo nic w niej nie zmieniaj), żeby przeglądarka nie nadpisała zmian.
+3. Poproś asystenta, np.:
+   > Otwórz ten projekt: <link>. Zdjęcia są z Chin (UTC+8). Ułóż album chronologicznie, najlepsze kadry
+   > na całe strony, zwykłe zdjęcia w małych siatkach, nocne zdjęcia razem. Najpierw zrób kopię.
+4. Po zapisie odśwież kartę kreatora i dopracuj album ręcznie.
+
+Bezpieczne eksperymenty: utwórz drugi, pusty projekt tego samego produktu (`create_design` albo ręcznie
+na stronie produktu), a potem `copy_design` z oryginału do kopii. Oryginał zostaje nietknięty.
+
+## Narzędzia
+
+| Narzędzie | Co robi |
+|---|---|
+| `open_design` | wczytuje projekt, zwraca strony, rozkładówki i wykorzystanie zdjęć |
+| `list_photos` | metadane wszystkich zdjęć (czas lokalny, kolor, jasność, ostrość, duplikaty, wydarzenia) |
+| `contact_sheet` | arkusz miniatur z numerami zdjęć |
+| `view_photo` | pojedyncze zdjęcie (500 px) |
+| `set_page` | układa stronę z podanych zdjęć (zdjęcie wiodące, tło, marginesy, punkt ostrości) |
+| `set_text` | tytuł na okładce / tekst na grzbiecie |
+| `set_background` | kolor tła strony |
+| `preview` | podgląd rozkładówek z lokalnego szkicu |
+| `save` | zapis do kreatora (z kontrolą wersji) |
+| `upload_photos` | wgrywa zdjęcia z dysku do projektu |
+| `create_design` | tworzy nowy pusty projekt dla `productId` |
+| `copy_design` | kopiuje strony i zdjęcia z projektu do innego projektu tego samego produktu |
+
+Numeracja: zdjęcia mają numery 1…N w kolejności chronologicznej. Strony to `front`, `back`, `spine`
+oraz numery stron wewnętrznych, tak jak w kreatorze („Strona N”). Strona 1 jest sama po prawej, potem
+idą rozkładówki (2,3), (4,5)…
+
+## Jak to działa
+
+Kreator trzyma cały projekt jako jeden dokument JSON (`editorData`, gzip) zapisywany przez
+`PUT /api/puzzle-backend/designs/{id}`. Każda strona ma element `Collage` z drzewem podziałów
+(`ROW`/`COLUMN` + `ratio`) i elementy `ImageSlot` z położeniem w milimetrach oraz kadrem zdjęcia.
+Serwer modyfikuje ten dokument lokalnie (szkic), a przy zapisie sprawdza, czy nikt go w międzyczasie
+nie zmienił. Serwer Antigro sam tego nie sprawdza.
+
+Moduły: `api.py` (klient HTTP), `album.py` (model projektu i edycja stron), `layout.py` (geometria
+i wybór układu), `analysis.py` (analiza zdjęć, arkusze), `render.py` (podgląd), `server.py` (narzędzia MCP).
+
+## Testy
+
+```bash
+pip install -e ".[dev]"
+pytest
+```
