@@ -65,6 +65,12 @@ claude mcp add empik-album -- /pełna/ścieżka/do/.venv/bin/empik-album-mcp
 Bezpieczne eksperymenty: utwórz drugi, pusty projekt tego samego produktu (`create_design` albo ręcznie
 na stronie produktu), a potem `copy_design` z oryginału do kopii. Oryginał zostaje nietknięty.
 
+## Styl albumów
+
+Domyślny styl (jak ma wyglądać album: selekcja, układ stron, okładka, kolory) jest opisany
+w [`STYLE.md`](STYLE.md). Przy prośbie o ułożenie albumu warto poprosić asystenta, żeby się
+nim kierował.
+
 ## Narzędzia
 
 | Narzędzie | Co robi |
