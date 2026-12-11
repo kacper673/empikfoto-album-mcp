@@ -13,7 +13,7 @@ COVER_TYPES = {"FRONT_COVER": "front", "BACK_COVER": "back", "SPINE": "spine"}
 # Defaults follow STYLE.md: full-bleed pages, thin white gutters, white background.
 DEFAULT_BACKGROUND = "#ffffff"
 DEFAULT_PADDING_MM = 0.0
-TITLE_COLOR = "#b93131"  # red Tektur Bold title, as on the author's "OMAN" cover
+TITLE_COLOR = "#b93131"  # red Tektur Bold title, as on one of the author's covers
 
 
 def default_gutter(n_photos: int) -> float:

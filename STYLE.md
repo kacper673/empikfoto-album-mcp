@@ -2,12 +2,12 @@
 
 Wnioski z dwóch albumów ułożonych ręcznie w kreatorze Empik Foto:
 
-- **Chiny 2025** (fotoksiążka 30×20, 64 strony, 422 wgrane zdjęcia, 160 użytych): autor uważa go za najlepszy.
-- **Oman** (fotoksiążka 30×20, 36 stron, 153 wgrane zdjęcia, 75 użytych).
+- **Album A** (fotoksiążka 30×20, 64 strony, 422 wgrane zdjęcia, 160 użytych): autor uważa go za najlepszy.
+- **Album B** (fotoksiążka 30×20, 36 stron, 153 wgrane zdjęcia, 75 użytych).
 
 Ten plik jest dla asystenta układającego album przez serwer MCP. Gdy użytkownik nie poprosi
 o coś innego, album ma wyglądać tak, jak opisano niżej. Jeśli zasady się kłócą, pierwszeństwo ma
-album **Chiny**: jest nowszy i autor uznał go za najlepszy.
+album **A**: jest nowszy i autor uznał go za najlepszy.
 
 ---
 
@@ -20,7 +20,7 @@ gęstsze strony-wspomnienia.
 
 ## 2. Selekcja
 
-- Do albumu trafia **około 40–50% wgranych zdjęć** (Chiny 38%, Oman 49%). Zwykłe zdjęcia też są
+- Do albumu trafia **około 40–50% wgranych zdjęć** (A 38%, B 49%). Zwykłe zdjęcia też są
   potrzebne, bo budują wspomnienia, więc nie bierz wyłącznie „artystycznych” kadrów.
 - **Ludzie są ważni.** Zdjęcia ekipy, zabawne pozy, krzywe selfie i portrety przyjaciół na tle zabytków
   są pełnoprawną treścią albumu, nie dodatkiem.
@@ -30,28 +30,28 @@ gęstsze strony-wspomnienia.
   ujęcia (rozmazane, ciemne, przypadkowe).
 - Odrzucaj zdjęcia „techniczne”: tablice informacyjne, przekąski bez kontekstu, wnętrza bez ludzi
   i bez wyrazu, powtarzające się widoki z okna samochodu (z całej serii zostaw kilka najlepszych).
-- Seria zdjęć z drogi czy z samochodu może zostać jako jeden blok (Oman: strony z widokami przez
+- Seria zdjęć z drogi czy z samochodu może zostać jako jeden blok (album B: strony z widokami przez
   szybę), ale nie rozlewaj jej po całym albumie.
 
 ## 3. Struktura i kolejność
 
-- **Rozdziały według miejsc** w kolejności podróży (Chiny: Wuhan → Szanghaj → Suzhou → Huangshan →
-  Pekin; Oman: meczety Salalah → miasto i targ → wybrzeże i góry → pustynia i drogi).
+- **Rozdziały według miejsc** w kolejności podróży (np. kolejne miasta podróży albo: zabytki →
+  miasto i targ → wybrzeże i góry → pustynia i drogi).
 - **Wewnątrz rozdziału grupuj według tematu i nastroju, nie według godzin.** Noce z kilku wieczorów
   mogą tworzyć jeden nocny blok, a codzienne chwile z kilku dni jedną stronę-wspomnienie. W albumie
-  Chiny około 1/3 stron „cofa się” w czasie względem poprzedniej i to jest w porządku.
+  A około 1/3 stron „cofa się” w czasie względem poprzedniej i to jest w porządku.
 - **Otwarcie i zamknięcie albumu to najlepsze zdjęcia grupowe**, nawet poza chronologią
-  (Chiny: strona 1 to nocne zdjęcie ekipy w ringu nad rzeką, ostatnia strona to ekipa z szalikiem,
-  co nawiązuje do zdjęć z początku).
-- Ten sam motyw może wrócić w albumie jako klamra (czerwony pawilon Expo na kilku stronach,
-  minarety w Omanie), ale **to samo zdjęcie nie powinno pojawić się dwa razy**. W albumie Oman są dwa
+  (album A: strona 1 to nocne zdjęcie grupowe, ostatnia strona to znów grupa, co nawiązuje do
+  zdjęć z początku).
+- Ten sam motyw może wrócić w albumie jako klamra (charakterystyczny budynek wracający na kilku
+  stronach), ale **to samo zdjęcie nie powinno pojawić się dwa razy**. W albumie B są dwa
   takie powtórzenia, najpewniej przypadkowe.
 
 ## 4. Układ stron
 
-Udział typów stron (Chiny / Oman):
+Udział typów stron (album A / album B):
 
-| Typ strony | Chiny | Oman | Kiedy |
+| Typ strony | A | B | Kiedy |
 |---|---|---|---|
 | 1 zdjęcie na całą stronę | 36% | 28% | najlepsze kadry: panoramy, nocne miasto, mocne zdjęcia grupowe |
 | para zdjęć | 30% | 47% | dwa warianty tej samej sceny albo dwa pasujące do siebie ujęcia |
@@ -67,31 +67,31 @@ Szczegóły:
   wtedy, gdy jedno zdjęcie jest wyraźnie ważniejsze.
 - W siatkach jedno zdjęcie wiodące zajmuje **około 30–50% strony**, reszta jest wyraźnie mniejsza.
 - **Rozkładówka z dwóch zdjęć na całą stronę**: dwie podobne panoramy na sąsiednich stronach
-  (góry Huangshan, Wielki Mur) czytają się jak jeden szeroki obraz. To ulubiony chwyt przy krajobrazach.
+  (góry, długi mur) czytają się jak jeden szeroki obraz. To ulubiony chwyt przy krajobrazach.
 - Typowa rozkładówka to zdjęcie na całą stronę po jednej stronie i para albo siatka z tego samego
   miejsca po drugiej.
-- Zdjęcie o niskiej rozdzielczości można dać mniejsze, z dużym białym marginesem (Chiny, jedna strona
+- Zdjęcie o niskiej rozdzielczości można dać mniejsze, z dużym białym marginesem (album A, jedna strona
   z marginesem 30 mm), zamiast rozciągać je na całą stronę.
 
 ## 5. Kolor i tło
 
-- **Tło białe** (album Chiny: 100% stron).
-- W albumie Oman około 1/3 stron miało **ciemne, ciepłe tło (#492420)**, głównie na stronach-siatkach
+- **Tło białe** (album A: 100% stron).
+- W albumie B około 1/3 stron miało **ciemne, ciepłe tło (#492420)**, głównie na stronach-siatkach
   z ciepłymi zdjęciami (droga, pustynia, targ). Autor zaznaczył, że kolor nie jest istotny. Liczy się
   ogólna spójność, więc domyślnie zostaje biel, a ciemne tło tylko na wyraźną prośbę.
 - **Kolor spina rozkładówkę.** Na jednej rozkładówce zdjęcia o podobnej palecie: noc (czerń i neony),
   zielone neonowe instalacje, czerwona architektura, niebiesko-zielone góry, złote wschody słońca,
-  piaskowe minarety na niebieskim niebie. Nie mieszaj nocnych zdjęć z jasnymi dziennymi na jednej
+  piaskowa architektura na niebieskim niebie. Nie mieszaj nocnych zdjęć z jasnymi dziennymi na jednej
   rozkładówce.
 - Pojedyncze zdjęcie czarno-białe jest dopuszczalne jako akcent.
 
 ## 6. Okładka i grzbiet
 
-- **Przód: jedno zdjęcie na całą okładkę.** W albumie Chiny to zdjęcie ekipy, bez tytułu. W albumie
-  Oman to charakterystyczna scena (pikap na górskiej drodze) z tytułem „OMAN”: czerwony `#b93131`,
+- **Przód: jedno zdjęcie na całą okładkę.** W albumie A to zdjęcie grupowe, bez tytułu. W albumie
+  B to charakterystyczna scena z krótkim tytułem (nazwa miejsca, wersalikami): czerwony `#b93131`,
   czcionka Tektur Bold, wyśrodkowany u góry. **Domyślnie bez tytułu**. Jeśli użytkownik chce tytuł,
-  zrób go w stylu albumu Oman.
-- **Tył:** jedno zdjęcie ekipy na całą okładkę (Chiny) albo dwa pionowe zdjęcia obok siebie (Oman).
+  zrób go w stylu albumu B.
+- **Tył:** jedno zdjęcie grupowe na całą okładkę (A) albo dwa pionowe zdjęcia obok siebie (B).
 - Grzbiet zostaje pusty, chyba że użytkownik poda tekst.
 
 ## 7. Parametry dla narzędzi MCP
@@ -104,7 +104,7 @@ Wartości domyślne dla `set_page`, o ile użytkownik nie poprosi inaczej:
 3-4 zdjęcia      -> padding_mm=0, gutter_mm=4, hero=<najmocniejsze zdjęcie>
 5-7 zdjęć        -> padding_mm=0-8, gutter_mm=3-4, hero=<najmocniejsze zdjęcie>
 background       -> "#ffffff"
-okładka przód    -> 1 zdjęcie (ekipa lub najbardziej charakterystyczna scena), bez tytułu
+okładka przód    -> 1 zdjęcie (grupa lub najbardziej charakterystyczna scena), bez tytułu
 ```
 
 Kolejność pracy:

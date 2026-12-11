@@ -3,6 +3,8 @@ name = "empik-album-mcp"
 version = "0.1.0"
 description = "MCP server that lets an AI assistant curate and lay out photo books in the Empik Foto (Antigro) creator"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = [
     "mcp>=2.0,<3",

@@ -116,3 +116,7 @@ i wybór układu), `analysis.py` (analiza zdjęć, arkusze), `render.py` (podgl�
 pip install -e ".[dev]"
 pytest
 ```
+
+## Licencja
+
+MIT, zobacz [LICENSE](LICENSE).
