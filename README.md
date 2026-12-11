@@ -18,6 +18,9 @@ Nie składa zamówień i niczego nie dodaje do koszyka.
 > ⚠️ To nieoficjalne API, poznane przez analizę kreatora. Może przestać działać po zmianach po stronie
 > Antigro/Empik. Do odczytu i zapisu projektu wystarczy sam link (`clientDesignId`), **traktuj link do
 > projektu jak hasło**.
+>
+> Projekt nie jest powiązany z Empik Foto ani z Antigro i nie jest przez nie wspierany. Nazwy „Empik” i
+> „Antigro” służą tu tylko do wskazania, z jakim kreatorem działa narzędzie.
 
 ## Instalacja
 
