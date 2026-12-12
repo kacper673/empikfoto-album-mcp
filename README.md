@@ -88,9 +88,15 @@ wartości domyślnych w `album.py`).
 | `view_photo` | pojedyncze zdjęcie (500 px) |
 | `set_page` | układa stronę z 0–7 zdjęć (zdjęcie wiodące, tło, marginesy, punkt ostrości, `fit="contain"` pokazuje zdjęcie w całości bez przycinania) |
 | `set_text` | tytuł na okładce / tekst na grzbiecie |
-| `set_background` | kolor tła strony |
+| `set_background` | kolor tła jednej lub wielu stron (`"8-11,21"`, `"inner"`, `"all"`), opcjonalnie tylko tam, gdzie jest dany kolor |
+| `restyle_page` | zmienia marginesy, odstępy, tło albo `fit` strony i zachowuje zdjęcia, ich miejsca i kadry |
+| `swap_photos` | zamienia dwa zdjęcia miejscami (też między stronami) bez zmiany układu |
+| `move_photo` | przenosi zdjęcie na inną stronę, obie strony zachowują styl i zdjęcie wiodące |
 | `preview` | podgląd rozkładówek z lokalnego szkicu |
-| `save` | zapis do kreatora (z kontrolą wersji) |
+| `design_status` | wersja i czas ostatniej zmiany, blokada po dodaniu do koszyka, zgodność liczby stron, niezapisane strony |
+| `diff` | co zmieniłeś w kreatorze od ostatniego wczytania lub zapisu (zdjęcia, kadry, tła, teksty, nowe zdjęcia) |
+| `save` | kopia zapasowa, potem zapis. Jeśli projekt zmienił się w przeglądarce, nakłada na niego tylko strony zmienione przez asystenta |
+| `list_backups` / `restore_backup` | lokalne kopie zapasowe sprzed każdego zapisu i ich przywracanie |
 | `upload_photos` | wgrywa zdjęcia z dysku do projektu |
 | `create_design` | tworzy nowy pusty projekt dla `productId` |
 | `copy_design` | kopiuje strony i zdjęcia z projektu do innego projektu tego samego produktu |
@@ -104,11 +110,19 @@ idą rozkładówki (2,3), (4,5)…
 Kreator trzyma cały projekt jako jeden dokument JSON (`editorData`, gzip) zapisywany przez
 `PUT /api/puzzle-backend/designs/{id}`. Każda strona ma element `Collage` z drzewem podziałów
 (`ROW`/`COLUMN` + `ratio`) i elementy `ImageSlot` z położeniem w milimetrach oraz kadrem zdjęcia.
-Serwer modyfikuje ten dokument lokalnie (szkic), a przy zapisie sprawdza, czy nikt go w międzyczasie
-nie zmienił. Serwer Antigro sam tego nie sprawdza.
+Serwer modyfikuje ten dokument lokalnie (szkic) i zapamiętuje, które strony zmienił. Przy zapisie
+najpierw robi kopię zapasową wersji z serwera (`~/.cache/empik-album-mcp/<projekt>/backups/`).
+Jeśli w międzyczasie projekt zmieniono w kreatorze, bierze tę nowszą wersję i podmienia w niej tylko
+swoje strony. Strona zmieniona po obu stronach to konflikt: nic nie jest zapisywane, dopóki asystent
+nie zrobi zmian od nowa albo nie użyje `force`. Serwer Antigro sam wersji nie sprawdza.
+
+> ⚠️ Otwarta karta kreatora sama zapisuje swoją (starszą) kopię całego projektu i nadpisze zapis
+> asystenta. Zamknij kartę przed zapisem i otwórz ją ponownie po nim. Strony dodaje się tylko
+> w kreatorze (zawsze po 4), bo liczba stron to parametr produktu.
 
 Moduły: `api.py` (klient HTTP), `album.py` (model projektu i edycja stron), `layout.py` (geometria
-i wybór układu), `analysis.py` (analiza zdjęć, arkusze), `render.py` (podgląd), `server.py` (narzędzia MCP).
+i wybór układu), `analysis.py` (analiza zdjęć, arkusze), `render.py` (podgląd), `sync.py` (stan projektu, porównanie
+zmian, scalanie, kopie zapasowe), `server.py` (narzędzia MCP).
 
 ## Testy
 

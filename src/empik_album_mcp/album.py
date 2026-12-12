@@ -58,6 +58,24 @@ class Draft:
     page_kinds: dict[str, str]          # page id -> "front"/"back"/"spine"/"inner"
     photos: list[Photo] = field(default_factory=list)
     dirty: bool = False
+    # pages changed locally since load/save, and the server state they were based on;
+    # save() uses both to put only our pages on top of edits made meanwhile in the browser
+    touched: set[str] = field(default_factory=set)
+    base_editor: dict | None = None
+
+    def __post_init__(self) -> None:
+        if self.base_editor is None:
+            self.base_editor = copy.deepcopy(self.editor)
+
+    def _touch(self, pid: str) -> None:
+        self.touched.add(pid)
+        self.dirty = True
+
+    def mark_saved(self, version: int | None) -> None:
+        self.version = version
+        self.base_editor = copy.deepcopy(self.editor)
+        self.touched.clear()
+        self.dirty = False
 
     # ---- loading ---------------------------------------------------------
     @classmethod
@@ -276,7 +294,7 @@ class Draft:
             pg["itemsIds"].append(sid)
         if background:
             pg["selectedBackgroundColor"] = background
-        self.dirty = True
+        self._touch(pid)
         return result
 
     def set_text(self, page: str | int, text: str, color: str | None = None, font_size: float | None = None,
@@ -309,12 +327,192 @@ class Draft:
                 t["params"]["fill"] = color
             if font_size:
                 t["params"]["fontSize"] = font_size
-        self.dirty = True
+        self._touch(pid)
         return self.page_label(pid)
 
     def set_background(self, page: str | int, color: str) -> None:
-        self.pages[self.resolve_page(page)]["selectedBackgroundColor"] = color
-        self.dirty = True
+        pid = self.resolve_page(page)
+        self.pages[pid]["selectedBackgroundColor"] = color
+        self._touch(pid)
+
+    def set_backgrounds(self, pages: list[str], color: str, only_if: list[str] | None = None) -> list[str]:
+        """Set the background of several pages; with ``only_if`` only pages whose current colour is one of
+        those (case-insensitive, '' = no colour set) change. Returns the labels of changed pages."""
+        allowed = {c.lower() for c in only_if} if only_if else None
+        changed = []
+        for page in pages:
+            pid = self.resolve_page(page)
+            cur = (self.pages[pid].get("selectedBackgroundColor") or "").lower()
+            if allowed is not None and cur not in allowed:
+                continue
+            if cur != color.lower():
+                self.pages[pid]["selectedBackgroundColor"] = color
+                self._touch(pid)
+                changed.append(self.page_label(pid))
+        return changed
+
+    # ---- changes that keep the existing layout ----------------------------------
+    def _slots(self, pid: str) -> list[dict]:
+        pg = self.pages[pid]
+        return [pg["itemsGroup"][i] for i in pg["itemsIds"]
+                if pg["itemsGroup"][i]["type"] == "ImageSlot" and pg["itemsGroup"][i]["params"].get("assetId")]
+
+    @staticmethod
+    def _rect(item: dict) -> tuple[float, float, float, float]:
+        v = item["vertices"]
+        return v[0]["x"], v[0]["y"], v[2]["x"] - v[0]["x"], v[2]["y"] - v[0]["y"]
+
+    @staticmethod
+    def _focus(slot: dict) -> tuple[float, float]:
+        """Focal point (0..1 of the image) currently at the centre of the slot, so re-cropping keeps it."""
+        _, _, sw, sh = Draft._rect(slot)
+        iv = slot["params"].get("imageVertices") or []
+        if len(iv) < 3:
+            return 0.5, 0.45
+        ox, oy = iv[0]["x"], iv[0]["y"]
+        iw, ih = iv[2]["x"] - ox, iv[2]["y"] - oy
+        if iw <= 0 or ih <= 0:
+            return 0.5, 0.45
+        return min(1.0, max(0.0, (sw / 2 - ox) / iw)), min(1.0, max(0.0, (sh / 2 - oy) / ih))
+
+    def page_style(self, page: str | int) -> dict:
+        """What a page looks like now: photos in reading order, hero, margins, background and fit."""
+        pid = self.resolve_page(page)
+        slots = self._slots(pid)
+        byid = self.photo_by_asset()
+        coll = self._collage(self.pages[pid]) or {"params": {}}
+        w, h = self.page_size(pid)
+        photos = [byid[s["params"]["assetId"]].n for s in slots if s["params"]["assetId"] in byid]
+        areas = [self._rect(s)[2] * self._rect(s)[3] for s in slots]
+        hero = photos[areas.index(max(areas))] if len(photos) >= 3 and areas else None
+        fit = "cover"
+        if len(slots) == 1:
+            x, y, sw, sh = self._rect(slots[0])
+            if sw * sh < 0.97 * w * h:
+                fit = "contain"
+        return {"page": self.page_label(pid), "photos": photos, "hero": hero,
+                "padding": coll["params"].get("padding", DEFAULT_PADDING_MM),
+                "gutter": coll["params"].get("gutter"), "fit": fit,
+                "background": self.pages[pid].get("selectedBackgroundColor")}
+
+    def restyle_page(self, page: str | int, padding: float | None = None, gutter: float | None = None,
+                     background: str | None = None, fit: str | None = None) -> dict:
+        """Change margins, gutters, background or fit and keep the photos, their places and their crop."""
+        pid = self.resolve_page(page)
+        st = self.page_style(page)
+        if not st["photos"]:
+            if background:
+                self.set_background(page, background)
+            return {"page": st["page"], "photos": [], "kept_layout": True}
+        pg = self.pages[pid]
+        coll = self._collage(pg)
+        w, h = self.page_size(pid)
+        old_pad = float(coll["params"].get("padding", 0) or 0)
+        old_gut = float(coll["params"].get("gutter", default_gutter(len(st["photos"]))) or 0)
+        new_pad = old_pad if padding is None else padding
+        new_gut = old_gut if gutter is None else gutter
+        tree = coll["params"].get("tree")
+        slots = self._slots(pid)
+        match: dict[str, str] = {}
+        if tree and len(L.leaves(tree)) == len(slots):
+            cells = L.rects(tree, old_pad, old_pad, w - 2 * old_pad, h - 2 * old_pad, old_gut)
+            for s in slots:
+                x, y, sw, sh = self._rect(s)
+                cx, cy = x + sw / 2, y + sh / 2
+                hit = [k for k, (rx, ry, rw, rh) in cells.items()
+                       if rx - 0.5 <= cx <= rx + rw + 0.5 and ry - 0.5 <= cy <= ry + rh + 0.5 and k not in match.values()]
+                if len(hit) != 1:
+                    match = {}
+                    break
+                match[s["id"]] = hit[0]
+        if not match:  # layout was changed by hand: lay the same photos out again
+            res = self.set_page(page, st["photos"], st["hero"], background or st["background"],
+                                new_pad, None if gutter is None and old_gut == default_gutter(len(st["photos"])) else new_gut,
+                                keep_order=True, fit=fit or st["fit"])
+            res["kept_layout"] = False
+            return res
+        new_cells = L.rects(tree, new_pad, new_pad, w - 2 * new_pad, h - 2 * new_pad, new_gut)
+        byid = self.photo_by_asset()
+        out = []
+        for s in slots:
+            ph = byid.get(s["params"]["assetId"])
+            ox, oy, ow, oh = old_cell = cells[match[s["id"]]]
+            x, y, sw, sh = self._rect(s)
+            was_contain = sw < ow - 0.5 or sh < oh - 0.5
+            use_contain = fit == "contain" or (fit is None and was_contain)
+            nx, ny, nw, nh = new_cells[match[s["id"]]]
+            if use_contain and ph:
+                nx, ny, nw, nh = L.contain(nx, ny, nw, nh, ph.aspect)
+            fx, fy = self._focus(s)
+            s["vertices"] = L.box(nx, ny, nw, nh)
+            if ph:
+                s["params"]["imageVertices"] = L.cover(nw, nh, ph.width, ph.height, fx, fy)
+                out.append({"photo": ph.n, "crop": round(L.crop_loss(nw / nh, ph.aspect), 2)})
+        coll["params"].update({"padding": new_pad, "gutter": new_gut})
+        if background:
+            pg["selectedBackgroundColor"] = background
+        self._touch(pid)
+        return {"page": st["page"], "kept_layout": True, "padding": new_pad, "gutter": new_gut, "slots": out}
+
+    def _find_slot(self, n: int, page: str | int | None = None) -> tuple[str, dict]:
+        aid = self.photo(n).asset_id
+        pids = [self.resolve_page(page)] if page is not None else self.project["pagesIds"]
+        for pid in pids:
+            for s in self._slots(pid):
+                if s["params"]["assetId"] == aid:
+                    return pid, s
+        raise ValueError(f"Photo {n} is not placed" + (f" on page {page}" if page is not None else ""))
+
+    def _put(self, slot: dict, ph: Photo, focus: tuple[float, float] = (0.5, 0.45)) -> float:
+        _, _, sw, sh = self._rect(slot)
+        slot["params"].update({"assetId": ph.asset_id, "src": ph.url, "originalSrc": ph.url,
+                               "imageWidthPx": ph.width, "imageHeightPx": ph.height,
+                               "imageVertices": L.cover(sw, sh, ph.width, ph.height, *focus)})
+        return round(L.crop_loss(sw / sh, ph.aspect), 2)
+
+    def swap_photos(self, a: int, b: int) -> dict:
+        """Exchange two photos in place (also across pages); slot sizes stay as they are.
+        A photo that is not placed yet takes the other one's slot."""
+        try:
+            pa, sa = self._find_slot(a)
+        except ValueError:
+            pa, sa = None, None
+        pb, sb = self._find_slot(b)
+        if sa is None:
+            crop = self._put(sb, self.photo(a))
+            self._touch(pb)
+            return {"replaced": b, "with": a, "page": self.page_label(pb), "crop": crop}
+        ca = self._put(sa, self.photo(b))
+        cb = self._put(sb, self.photo(a))
+        self._touch(pa)
+        self._touch(pb)
+        return {"swapped": [a, b], "pages": [self.page_label(pa), self.page_label(pb)], "crop": {b: ca, a: cb}}
+
+    def move_photo(self, n: int, to_page: str | int, position: int | None = None) -> dict:
+        """Move a photo to another page; both pages are laid out again with their margins, gutters,
+        background and hero kept. ``position`` is the 1-based place in the target's reading order
+        (default: chronological)."""
+        src_pid, _ = self._find_slot(n)
+        dst_pid = self.resolve_page(to_page)
+        if src_pid == dst_pid:
+            raise ValueError("The photo is already on that page")
+        src = self.page_style(self.page_label(src_pid))
+        dst = self.page_style(self.page_label(dst_pid))
+        rest = [p for p in src["photos"] if p != n]
+        target = list(dst["photos"])
+        if position is None:
+            target = sorted(target + [n], key=lambda k: (self.photo(k).taken is None, self.photo(k).taken or datetime.min, k))
+        else:
+            target.insert(max(0, position - 1), n)
+        if len(target) > 7:
+            raise ValueError("A page holds at most 7 photos")
+        r1 = self.set_page(self.page_label(src_pid), rest, src["hero"] if src["hero"] in rest else None,
+                           src["background"], src["padding"], None,
+                           fit=src["fit"] if len(rest) == 1 else "cover")
+        r2 = self.set_page(self.page_label(dst_pid), target, dst["hero"], dst["background"], dst["padding"], None,
+                           keep_order=position is not None or len(target) > 4,
+                           fit=dst["fit"] if len(target) == 1 else "cover")
+        return {"from": r1, "to": r2}
 
     # ---- summaries -----------------------------------------------------------
     def summary(self) -> dict:

@@ -143,3 +143,133 @@ def test_fit_contain_shows_whole_photo():
     assert s["h"] == 216 and abs(s["w"] - 162) < 0.01 and abs(s["x"] - 27) < 0.01
     with pytest.raises(ValueError):
         d.set_page(1, [2], fit="stretch")
+
+
+# ---- working alongside the browser -------------------------------------------------
+import copy as _copy
+
+from empik_album_mcp import sync
+
+
+def _server_copy(d):
+    """A Draft standing for the newer server version (the user edited in the browser)."""
+    s = Draft(d.design_id, d.design, _copy.deepcopy(d.base_editor), (d.version or 0) + 3, dict(d.page_kinds))
+    s.photos = d.photos
+    return s
+
+
+def test_rebase_puts_our_pages_on_top_of_browser_edits():
+    d = make_draft()
+    d.set_page(1, [1, 2])
+    d.mark_saved(1)
+    latest = _server_copy(d)
+    latest.set_background(3, "#eeeeee")          # user changed page 3 in the browser
+    d.set_page(2, [3, 4])                         # we changed page 2
+    applied, conflicts = sync.rebase(d, latest)
+    assert applied == ["2"] and conflicts == []
+    assert latest.page_photos(latest.resolve_page(2)) == [3, 4]
+    assert latest.pages[latest.resolve_page(3)]["selectedBackgroundColor"] == "#eeeeee"
+
+
+def test_rebase_reports_page_changed_on_both_sides():
+    d = make_draft()
+    d.mark_saved(1)
+    latest = _server_copy(d)
+    latest.set_page(2, [5])
+    d.set_page(2, [3, 4])
+    applied, conflicts = sync.rebase(d, latest)
+    assert applied == [] and conflicts and conflicts[0].startswith("2")
+    assert latest.page_photos(latest.resolve_page(2)) == [5]   # untouched
+    applied, _ = sync.rebase(d, latest, force=True)
+    assert latest.page_photos(latest.resolve_page(2)) == [3, 4]
+
+
+def test_diff_describes_browser_edits():
+    d = make_draft()
+    d.set_page(1, [1, 2, 3], hero=1)
+    d.mark_saved(1)
+    latest = _server_copy(d)
+    latest.swap_photos(2, 3)
+    latest.set_background(4, "#1c2331")
+    out = sync.diff(d.base_editor, latest)
+    by = {c["page"]: c for c in out["pages_changed"]}
+    assert by["1"]["photos_reordered"] == [1, 3, 2]
+    assert by["4"]["background"] == [None, "#1c2331"]
+
+
+def test_signature_ignores_number_formatting():
+    d = make_draft()
+    d.set_page(1, [1, 2])
+    pg = _copy.deepcopy(d.pages[d.resolve_page(1)])
+    for it in pg["itemsGroup"].values():
+        for v in it.get("vertices", []):
+            v["x"] = float(v["x"]) + 0.0001
+    assert sync.page_signature(pg) == sync.page_signature(d.pages[d.resolve_page(1)])
+
+
+def test_restyle_keeps_places_and_crop_focus():
+    d = make_draft()
+    d.set_page(1, [1, 2, 3], hero=1, focus={2: (0.5, 0.2)})
+    pid = d.resolve_page(1)
+    before = {s["params"]["assetId"]: d._rect(s) for s in d._slots(pid)}
+    focus_before = d._focus(next(s for s in d._slots(pid) if s["params"]["assetId"] == "a2"))
+    res = d.restyle_page(1, padding=6, background="#1c2331")
+    assert res["kept_layout"]
+    after = {s["params"]["assetId"]: d._rect(s) for s in d._slots(pid)}
+    assert list(after) == list(before)                       # same photos, same reading order
+    for aid in before:                                       # every slot moved inwards by the margin
+        assert after[aid][0] >= 6 - 1e-6 and after[aid][1] >= 6 - 1e-6
+    hero = max(after, key=lambda a: after[a][2] * after[a][3])
+    assert hero == "a1"
+    f = d._focus(next(s for s in d._slots(pid) if s["params"]["assetId"] == "a2"))
+    assert abs(f[1] - focus_before[1]) < 0.05
+    assert d.pages[pid]["selectedBackgroundColor"] == "#1c2331"
+
+
+def test_restyle_keeps_contain_pages_whole():
+    d = make_draft()
+    d.set_page(1, [2], fit="contain")
+    d.restyle_page(1, background="#eeeeee")
+    s = d._slots(d.resolve_page(1))[0]
+    assert abs(d._rect(s)[2] - 162) < 0.01 and d.page_style(1)["fit"] == "contain"
+
+
+def test_swap_and_move_photos():
+    d = make_draft()
+    d.set_page(1, [1, 2])
+    d.set_page(2, [3, 4, 5], hero=3, background="#eeeeee")
+    d.swap_photos(1, 4)
+    assert d.page_photos(d.resolve_page(1)) == [4, 2] and 1 in d.page_photos(d.resolve_page(2))
+    d.move_photo(5, 1)
+    assert sorted(d.page_photos(d.resolve_page(1))) == [2, 4, 5]
+    assert sorted(d.page_photos(d.resolve_page(2))) == [1, 3]
+    assert d.pages[d.resolve_page(2)]["selectedBackgroundColor"] == "#eeeeee"
+    d.swap_photos(6, 2)                                   # 6 was not placed: it takes 2's slot
+    assert 6 in d.page_photos(d.resolve_page(1)) and 2 not in d.usage()
+    assert {d.page_label(p) for p in d.touched} == {"1", "2"}
+
+
+def test_bulk_background_only_where_white():
+    d = make_draft()
+    d.set_page(1, [1]); d.set_page(2, [2], background="#1c2331"); d.set_page(3, [3])
+    d.mark_saved(1)
+    changed = d.set_backgrounds(["1", "2", "3", "4"], "#eeeeee", only_if=["#FFFFFF", ""])
+    assert changed == ["1", "3", "4"]
+    assert d.pages[d.resolve_page(2)]["selectedBackgroundColor"] == "#1c2331"
+
+
+def test_status_warnings_and_backups(tmp_path, monkeypatch):
+    monkeypatch.setattr(sync, "CACHE", tmp_path)
+    d = make_draft()
+    design = {"id": d.design_id, "editorData": encode_editor_data(d.editor), "editorDataType": "GZIP",
+              "editorDataVersion": 5, "status": "ACCEPTED", "readOnly": True,
+              "customizedParameters": {"dynamicPages": 10}}
+    st = sync.status(design, d)
+    assert st["read_only"] and st["pages_in_layout"] == 6
+    assert any("cart" in w for w in st["warnings"]) and any("10 pages" in w for w in st["warnings"])
+    assert st["changed_on_server_since_load"]
+    sync.backup(design)
+    assert [b["version"] for b in sync.list_backups(d.design_id)] == [5]
+    assert sync.load_backup(d.design_id, 5) == d.editor
+    with pytest.raises(ValueError):
+        sync.load_backup(d.design_id, 4)

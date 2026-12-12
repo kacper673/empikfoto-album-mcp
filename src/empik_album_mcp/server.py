@@ -16,7 +16,7 @@ from pydantic import Field
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
-from . import analysis, render
+from . import analysis, render, sync
 from .album import Draft
 from .api import AntigroClient, ApiError, VersionConflict, creator_url, parse_design_id
 
@@ -34,8 +34,20 @@ Workflow
 3. Plan the whole book first (chapters, which photos, which hero shots, what faces what on each spread),
    then set_page for each page, set_text for title/spine.
 4. preview - always look at the spreads and fix bad crops (crop > 0.35 on an important photo) before saving.
-5. save - writes the draft. It refuses if the design changed meanwhile; the user must not edit the same
-   design in the browser while you work. Tell the user to reload the creator tab afterwards.
+5. save - backs up the server copy, then writes. If the user edited the design in the browser meanwhile,
+   only the pages you changed are put on top of their version; a page changed on both sides is a conflict
+   (call diff, then redo it on the fresh version or save with force). An open creator tab autosaves its
+   older copy over yours, so ask the user to close the tab before you save and reload it afterwards.
+
+Working with the user's own edits
+- design_status: version, last change, cart lock (read-only), page-count mismatch, unsaved pages.
+- diff: what the user changed in the browser since you loaded or saved (photos, crops, backgrounds, texts).
+  Check it whenever the user says they edited something, and never undo their changes.
+- Small changes keep the user's layout: restyle_page (margins/gutters/background/fit), set_background for
+  many pages at once, swap_photos, move_photo. set_page lays a page out from scratch.
+- list_backups / restore_backup: every save keeps the previous server copy locally.
+- Pages can only be added or removed in the creator (it adds them four at a time); the page count is a
+  product setting.
 
 Album style: follow STYLE.md (call get_style_guide before planning a book). In short:
 - Story about people and places. Select ~40-50% of photos; group photos and everyday moments count.
@@ -193,11 +205,58 @@ def set_text(design: DesignArg,
     return f"text set on {_draft(design).set_text(page, text, color, font_size, top_mm)}"
 
 
+def _page_labels(d: Draft, spec: str) -> list[str]:
+    """'all', 'inner', 'front', '8-11,21' ... -> page labels."""
+    key = spec.strip().lower()
+    if key == "all":
+        return [d.page_label(p) for p in d.project["pagesIds"]]
+    if key == "inner":
+        return [d.page_label(p) for p in d.inner_pages()]
+    out: list[str] = []
+    for part in key.replace(" ", "").split(","):
+        if part in ("front", "back", "spine", "przód", "przod", "tył", "tyl", "grzbiet"):
+            out.append(part)
+        elif part:
+            out += [str(n) for n in _parse_range(part, len(d.inner_pages()))]
+    return out
+
+
 @tool
-def set_background(design: DesignArg, page: str, color: str) -> str:
-    """Change a page's background colour in the draft."""
-    _draft(design).set_background(page, color)
-    return "ok"
+def set_background(design: DesignArg,
+                   pages: Annotated[str, Field(description="One page, a list/range like '8-11,21', 'inner' or 'all'")],
+                   color: str,
+                   only_if: Annotated[list[str] | None, Field(description="Change only pages whose current colour is one of these, e.g. ['#ffffff']")] = None) -> str:
+    """Change the background colour of one or many pages without touching their layout."""
+    d = _draft(design)
+    changed = d.set_backgrounds(_page_labels(d, pages), color, only_if)
+    return json.dumps({"changed_pages": changed}, ensure_ascii=False)
+
+
+@tool
+def restyle_page(design: DesignArg, page: str,
+                 padding_mm: Annotated[float | None, Field(description="New page margin; None keeps it")] = None,
+                 gutter_mm: Annotated[float | None, Field(description="New gap between photos; None keeps it")] = None,
+                 background: Annotated[str | None, Field(description="New background colour; None keeps it")] = None,
+                 fit: Annotated[Literal["cover", "contain"] | None, Field(description="None keeps each photo's current fit")] = None) -> str:
+    """Change margins, gutters, background or fit of a page while keeping its photos, their places and
+    the user's crops. Use it instead of set_page for pages the user arranged themselves."""
+    return json.dumps(_draft(design).restyle_page(page, padding_mm, gutter_mm, background, fit), ensure_ascii=False)
+
+
+@tool
+def swap_photos(design: DesignArg, photo_a: int, photo_b: int) -> str:
+    """Exchange two placed photos in their slots (also across pages) without changing any layout.
+    If photo_a is not placed yet, it takes photo_b's slot."""
+    return json.dumps(_draft(design).swap_photos(photo_a, photo_b), ensure_ascii=False)
+
+
+@tool
+def move_photo(design: DesignArg, photo: int,
+               to_page: Annotated[str, Field(description="Target page")],
+               position: Annotated[int | None, Field(description="1-based place in the target's reading order; default chronological")] = None) -> str:
+    """Move a photo to another page. Both pages are laid out again with their margins, background
+    and hero kept."""
+    return json.dumps(_draft(design).move_photo(photo, to_page, position), ensure_ascii=False)
 
 
 @tool
@@ -212,16 +271,93 @@ def preview(design: DesignArg,
 
 
 @tool
-def save(design: DesignArg) -> str:
-    """Write the draft to the creator. Fails without writing if the design was changed elsewhere."""
+def design_status(design: DesignArg) -> str:
+    """Server state of the design: version and time of the last change, cart lock (read-only),
+    product page count vs saved layout, whether it changed since you loaded it, your unsaved pages."""
+    did = parse_design_id(design)
+    st = sync.status(client.get_design(did), drafts.get(did))
+    st["creator_link"] = creator_url(did)
+    return json.dumps(st, ensure_ascii=False)
+
+
+@tool
+def diff(design: DesignArg) -> str:
+    """What changed in the creator since you loaded or last saved the design: pages whose photos,
+    slots, crops, background or texts changed, added/removed pages and newly uploaded photos.
+    Photo numbers are the current ones (they shift when photos are uploaded)."""
+    did = parse_design_id(design)
+    d = drafts.get(did)
+    if d is None:
+        return "Open the design first; diff compares with the version you loaded."
+    latest = Draft.load(client, did)
+    out = sync.diff(d.base_editor, latest)
+    out.update({"loaded_version": d.version, "server_version": latest.version,
+                "your_unsaved_pages": sync.status(latest.design, d)["unsaved_pages"]})
+    return json.dumps(out, ensure_ascii=False)
+
+
+@tool
+def save(design: DesignArg,
+         force: Annotated[bool, Field(description="Also overwrite pages that the user changed in the browser too")] = False) -> str:
+    """Write your changes to the creator. The server copy is backed up first. If the design changed
+    in the browser since you loaded it, only the pages you changed are put on top of the user's
+    version; pages changed on both sides are reported and nothing is written (unless force)."""
     d = _draft(design)
+    did = d.design_id
+    server = client.get_design(did)
+    st = sync.status(server, d)
+    if st["read_only"]:
+        return "NOT SAVED: " + st["warnings"][0]
+    if not d.dirty and server.get("editorDataVersion") == d.version:
+        return "Nothing to save."
+    sync.backup(server)
+    note = ""
+    target = d
+    if server.get("editorDataVersion") != d.version:
+        latest = Draft.load(client, did)
+        applied, conflicts = sync.rebase(d, latest, force)
+        if conflicts:
+            return json.dumps({"saved": False, "conflicts": conflicts,
+                               "next": "Call diff to see the user's changes, then reload (open_design reload=true) and "
+                                       "redo your edits on those pages, or save with force=true to overwrite them."},
+                              ensure_ascii=False)
+        target = latest
+        note = (f"The design had been changed in the browser (version {d.version} -> {latest.version}); "
+                f"only your pages {applied} were put on top of it. Photo numbers may have changed: "
+                "call open_design again before further edits.")
     try:
-        res = client.save_editor_data(d.design_id, d.editor, d.version)
+        res = client.save_editor_data(did, target.editor, target.version)
     except VersionConflict as e:
-        return f"NOT SAVED: {e}"
-    d.version = res.get("editorDataVersion")
-    d.dirty = False
-    return f"Saved (version {d.version}). Reload the creator tab: {creator_url(d.design_id)}"
+        return f"NOT SAVED: {e} Try again."
+    target.mark_saved(res.get("editorDataVersion"))
+    drafts[did] = target
+    warn = [w for w in st["warnings"] if "page" in w and "product" in w]
+    return json.dumps({"saved": True, "version": target.version, "note": note or None, "warnings": warn or None,
+                       "tell_user": "Close any open creator tab before a save (it autosaves its older copy) and reload "
+                                    f"it now: {creator_url(did)}"}, ensure_ascii=False)
+
+
+@tool
+def list_backups(design: DesignArg) -> str:
+    """Local backups of the design, one taken before every save (version and UTC time)."""
+    did = parse_design_id(design)
+    return json.dumps([{k: b[k] for k in ("version", "taken_at_utc")} for b in sync.list_backups(did)])
+
+
+@tool
+def restore_backup(design: DesignArg, version: Annotated[int, Field(description="Version number from list_backups")]) -> str:
+    """Put a backed-up version back into the creator (the current server copy is backed up first)."""
+    did = parse_design_id(design)
+    editor = sync.load_backup(did, version)
+    server = client.get_design(did)
+    st = sync.status(server)
+    if st["read_only"]:
+        return "NOT RESTORED: " + st["warnings"][0]
+    sync.backup(server)
+    res = client.save_editor_data(did, editor, server.get("editorDataVersion"))
+    drafts.pop(did, None)
+    return json.dumps({"restored_version": version, "new_version": res.get("editorDataVersion"),
+                       "tell_user": f"Reload the creator tab: {creator_url(did)}"})
 
 
 @tool
@@ -297,8 +433,7 @@ def copy_design(source: DesignArg, target: DesignArg,
             if aid and aid in tgt.assets:
                 it["params"]["src"] = it["params"]["originalSrc"] = tgt.assets[aid]["url"]
     res = client.save_editor_data(tid, tgt.editor, tgt.version)
-    tgt.version = res.get("editorDataVersion")
-    tgt.dirty = False
+    tgt.mark_saved(res.get("editorDataVersion"))
     drafts[tid] = tgt
     return json.dumps({"copied_photos": copied, "failed": failed, "creator_link": creator_url(tid)}, ensure_ascii=False)
 
