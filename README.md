@@ -86,7 +86,7 @@ wartości domyślnych w `album.py`).
 | `list_photos` | metadane wszystkich zdjęć (czas lokalny, kolor, jasność, ostrość, duplikaty, serie ujęć, wydarzenia) |
 | `contact_sheet` | arkusz miniatur z numerami zdjęć |
 | `view_photo` | pojedyncze zdjęcie (500 px) |
-| `set_page` | układa stronę z 0–7 zdjęć (zdjęcie wiodące, tło, marginesy, punkt ostrości) |
+| `set_page` | układa stronę z 0–7 zdjęć (zdjęcie wiodące, tło, marginesy, punkt ostrości, `fit="contain"` pokazuje zdjęcie w całości bez przycinania) |
 | `set_text` | tytuł na okładce / tekst na grzbiecie |
 | `set_background` | kolor tła strony |
 | `preview` | podgląd rozkładówek z lokalnego szkicu |

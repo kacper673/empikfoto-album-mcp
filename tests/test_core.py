@@ -133,3 +133,13 @@ def test_style_defaults_full_bleed_white_and_equal_pairs():
 def test_style_guide_is_available():
     from empik_album_mcp.server import style_guide_text
     assert "STYLE" in style_guide_text() or "Styl" in style_guide_text()
+
+
+def test_fit_contain_shows_whole_photo():
+    d = make_draft()
+    res = d.set_page(1, [2], fit="contain")  # photo 2 is a 3000x4000 portrait on a square page
+    s = res["slots"][0]
+    assert res["fit"] == "contain" and s["crop"] == 0
+    assert s["h"] == 216 and abs(s["w"] - 162) < 0.01 and abs(s["x"] - 27) < 0.01
+    with pytest.raises(ValueError):
+        d.set_page(1, [2], fit="stretch")

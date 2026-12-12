@@ -9,7 +9,7 @@ import json
 import logging
 import tempfile
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import httpx
 from pydantic import Field
@@ -47,6 +47,8 @@ Album style: follow STYLE.md (call get_style_guide before planning a book). In s
   and a few 5-7 photo "memory" pages. Two similar panoramas on facing pages read as one wide image.
 - Full bleed (padding 0), thin white gutters (3 mm for pairs, 4 mm otherwise), white background.
   These are set_page defaults; change them only if the user asks.
+- A single photo whose shape differs a lot from the page (crop > 0.2, e.g. a portrait photo on a square
+  page) gets fit="contain": the whole photo at full page height with white bands, instead of a crop.
 - One palette per spread; keep night photos away from bright daytime ones.
 - Front cover: one photo (the crew or the most characteristic scene), no title unless asked;
   a requested title uses red #b93131 Tektur Bold at the top (set_text default).
@@ -170,12 +172,13 @@ def set_page(design: DesignArg,
              padding_mm: Annotated[float | None, Field(description="Page margin in mm; default 0 (full bleed)")] = None,
              gutter_mm: Annotated[float | None, Field(description="White gap between photos in mm; default 3 for pairs, 4 otherwise")] = None,
              focus: Annotated[dict[str, list[float]] | None, Field(description="Per-photo focal point {'12': [0.5, 0.3]} (x, y in 0..1)")] = None,
-             keep_order: Annotated[bool, Field(description="False lets the layout reorder up to 4 photos to crop less")] = True) -> str:
+             keep_order: Annotated[bool, Field(description="False lets the layout reorder up to 4 photos to crop less")] = True,
+             fit: Annotated[Literal["cover", "contain"], Field(description="'cover' (default) fills each slot and crops; 'contain' shows the whole photo, centred, with white space around it (e.g. a portrait photo alone on a square page)")] = "cover") -> str:
     """Lay out a page in the local draft. The layout (collage tree) is chosen automatically to crop as
     little as possible and give the hero the most space. Returns slots with crop loss per photo."""
     d = _draft(design)
     foc = {int(k): (float(v[0]), float(v[1])) for k, v in (focus or {}).items()}
-    res = d.set_page(page, photos, hero, background, padding_mm, gutter_mm, foc, keep_order)
+    res = d.set_page(page, photos, hero, background, padding_mm, gutter_mm, foc, keep_order, fit)
     return json.dumps(res, ensure_ascii=False)
 
 

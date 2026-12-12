@@ -50,6 +50,15 @@ def cover(slot_w: float, slot_h: float, img_w: float, img_h: float, fx: float = 
     return box(ox, oy, w, h)
 
 
+def contain(x: float, y: float, w: float, h: float, aspect: float) -> tuple[float, float, float, float]:
+    """The largest rectangle of the given aspect (w/h) centred inside the cell (x, y, w, h)."""
+    if aspect >= w / h:
+        cw, ch = w, w / aspect
+    else:
+        cw, ch = h * aspect, h
+    return x + (w - cw) / 2, y + (h - ch) / 2, cw, ch
+
+
 def crop_loss(slot_aspect: float, image_aspect: float) -> float:
     """Fraction of the image cut away when it covers a slot."""
     return 1 - min(slot_aspect, image_aspect) / max(slot_aspect, image_aspect)

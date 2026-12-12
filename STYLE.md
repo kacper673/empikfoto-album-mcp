@@ -70,6 +70,9 @@ Szczegóły:
   (góry, długi mur) czytają się jak jeden szeroki obraz. To ulubiony chwyt przy krajobrazach.
 - Typowa rozkładówka to zdjęcie na całą stronę po jednej stronie i para albo siatka z tego samego
   miejsca po drugiej.
+- **Pojedyncze zdjęcie o innych proporcjach niż strona** (np. pionowe na kwadratowej stronie) pokaż
+  w całości, na pełnej wysokości strony, z białymi pasami po bokach (`fit="contain"`), zamiast przycinać
+  je o 25%. Autor tak poprawił wszystkie pionowe zdjęcia na całą stronę w testowym albumie.
 - Zdjęcie o niskiej rozdzielczości można dać mniejsze, z dużym białym marginesem (album A, jedna strona
   z marginesem 30 mm), zamiast rozciągać je na całą stronę.
 
@@ -99,7 +102,7 @@ Szczegóły:
 Wartości domyślne dla `set_page`, o ile użytkownik nie poprosi inaczej:
 
 ```text
-1 zdjęcie        -> padding_mm=0, bez tła
+1 zdjęcie        -> padding_mm=0, bez tła; fit="contain", gdy proporcje zdjęcia i strony się różnią
 2 zdjęcia        -> padding_mm=0, gutter_mm=3, hero=None (równa para)
 3-4 zdjęcia      -> padding_mm=0, gutter_mm=4, hero=<najmocniejsze zdjęcie>
 5-7 zdjęć        -> padding_mm=0-8, gutter_mm=3-4, hero=<najmocniejsze zdjęcie>

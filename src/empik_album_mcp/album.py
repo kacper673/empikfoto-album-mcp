@@ -208,7 +208,12 @@ class Draft:
     def set_page(self, page: str | int, photos: list[int], hero: int | None = None,
                  background: str | None = DEFAULT_BACKGROUND, padding: float | None = None,
                  gutter: float | None = None, focus: dict[int, tuple[float, float]] | None = None,
-                 keep_order: bool = True) -> dict:
+                 keep_order: bool = True, fit: str = "cover") -> dict:
+        """Lay out a page. ``fit="cover"`` fills every slot and crops the photo to it;
+        ``fit="contain"`` shrinks each slot to its photo's proportions inside the layout cell, so the
+        whole photo is shown with white space around it (e.g. a portrait photo on a square page)."""
+        if fit not in ("cover", "contain"):
+            raise ValueError("fit must be 'cover' or 'contain'")
         pid = self.resolve_page(page)
         if self.page_kinds[pid] == "spine":
             raise ValueError("The spine holds text only; use set_text")
@@ -239,6 +244,8 @@ class Draft:
                 n = int(leaf[1:])
                 ph = self.photo(n)
                 x, y, sw, sh = rs[leaf]
+                if fit == "contain":
+                    x, y, sw, sh = L.contain(x, y, sw, sh, ph.aspect)
                 fx, fy = focus.get(n, (0.5, 0.45))
                 sid = "ImageSlot_" + random_id(8)
                 pg["itemsGroup"][sid] = {
@@ -255,6 +262,7 @@ class Draft:
             coll["params"].update({"tree": tree, "gutter": gutter, "padding": padding,
                                    "photoAspects": {f"p{n}": self.photo(n).aspect for n in photos}})
             result["score"] = score
+            result["fit"] = fit
         else:
             coll["params"].update({"tree": {"type": "leaf", "photoId": "p0"}, "photoAspects": {"p0": 1}})
             # keep one empty slot so the creator shows a placeholder
