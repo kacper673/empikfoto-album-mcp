@@ -77,6 +77,39 @@ class AntigroClient:
     def get_design(self, design_id: str) -> dict:
         return self._get_json(f"designs/{design_id}")
 
+    def get_design_type(self, code: str) -> dict:
+        return self._get_json(f"design-types/{code}")
+
+    def page_count_config(self, design: dict) -> dict | None:
+        """{'min', 'max', 'step', 'extra'} for products with a variable page count; ``extra`` is the number
+        of creator pages that are not inner pages (front, back, spine)."""
+        spec = self.get_design_type(design["designTypeCode"]).get("designSpec", {})
+        cfg = (spec.get("baseConfig") or {}).get("dynamicPages")
+        if not cfg:
+            return None
+        extra = 0
+        m = re.fullmatch(r"\s*dynamicPages\s*\+\s*(\d+)\s*", cfg.get("dynamicPagesToCreatorPages") or "dynamicPages + 0")
+        if m:
+            extra = int(m.group(1))
+        return {"min": int(cfg["minValue"]), "max": int(cfg["maxValue"]), "step": int(cfg.get("step") or 1),
+                "extra": extra}
+
+    def set_page_count_parameter(self, design: dict, pages: int) -> None:
+        """Set the product's page count, as the creator does when pages are added (PATCH of the design)."""
+        params = dict(design.get("customizedParameters") or {})
+        params["dynamicPages"] = pages
+        r = self.http.patch(f"{API_BASE}/designs/{design['id']}",
+                            json={"customizedParameters": params, "volume": design.get("volume", 1)})
+        if r.status_code != 200:
+            raise ApiError(f"Changing the page count failed: HTTP {r.status_code} {r.text[:200]}")
+
+    def price(self, design_id: str, pages: int) -> float | None:
+        """Gross price in PLN the shop calculator gives for this design with ``pages`` pages."""
+        r = self.http.post(f"{API_BASE}/designs/{design_id}/calc-price", json={"dynamicPages": pages})
+        if r.status_code != 200:
+            return None
+        return (r.json().get("currentPrice") or {}).get("grossPrice") or r.json().get("grossPrice")
+
     def get_template(self, template_id: str) -> dict:
         return self._get_json(f"templates/{template_id}")
 

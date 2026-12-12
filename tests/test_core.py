@@ -286,3 +286,28 @@ def test_no_merge_after_pages_were_inserted():
     applied, conflicts = sync.rebase(d, latest, force=True)
     assert applied == [] and "added or removed" in conflicts[0]
     assert "pages_added_or_removed" in sync.diff(d.base_editor, latest)
+
+
+def test_add_pages_in_the_middle_renumbers_like_the_creator():
+    d = make_draft(inner=6)
+    d.set_page(2, [1]); d.set_page(3, [2]); d.set_background(6, "#123456")
+    change = d.change_page_count(10, insert_after=2)
+    assert change["added"] == [3, 4, 5, 6] and len(d.inner_pages()) == 10
+    assert d.project["pagesIds"] == [str(i) for i in range(1, 14)]
+    assert all(d.pages[p]["id"] == p for p in d.project["pagesIds"])
+    assert d.page_photos(d.resolve_page(2)) == [1] and d.page_photos(d.resolve_page(7)) == [2]
+    assert d.pages[d.resolve_page(10)]["selectedBackgroundColor"] == "#123456"
+    assert all(d.page_is_empty(d.resolve_page(n)) for n in (3, 4, 5, 6))
+    d.set_page(4, [3, 4])                                    # new pages take photos like any other
+    assert d.page_photos(d.resolve_page(4)) == [3, 4]
+    assert [d.page_kinds[p] for p in d.project["pagesIds"][:3]] == ["front", "back", "spine"]
+
+
+def test_remove_only_empty_pages():
+    d = make_draft(inner=8)
+    d.set_page(1, [1]); d.set_page(8, [2])
+    with pytest.raises(ValueError):
+        d.change_page_count(4, remove=[1, 2, 3, 4])          # page 1 has a photo
+    change = d.change_page_count(4)                          # default: last empty pages (8 is busy)
+    assert change["removed"] == [4, 5, 6, 7] and len(d.inner_pages()) == 4
+    assert d.page_photos(d.resolve_page(4)) == [2]

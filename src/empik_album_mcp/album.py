@@ -514,6 +514,92 @@ class Draft:
                            fit=dst["fit"] if len(target) == 1 else "cover")
         return {"from": r1, "to": r2}
 
+    # ---- page count ------------------------------------------------------------
+    def _empty_page_like(self, near_pid: str) -> dict:
+        """A new empty page in the creator's format: the collage of an existing page with one placeholder."""
+        src_pid = next((p for p in [near_pid, *self.inner_pages()] if self._collage(self.pages[p])), None)
+        if src_pid is None:
+            raise ValueError("No page with a photo collage to copy the empty page format from")
+        src = self.pages[src_pid]
+        w, h = self.page_size(src_pid)
+        coll = copy.deepcopy(self._collage(src))
+        coll["id"] = "Collage_" + random_id(8)
+        coll.pop("templateItemId", None)
+        coll["params"].update({"tree": {"type": "leaf", "photoId": "p0"}, "photoAspects": {"p0": 1}})
+        sid = "ImageSlot_" + random_id(8)
+        slot = {"isStatic": False, "isMovable": False, "allowRotate": False, "isRemovable": False, "id": sid,
+                "type": "ImageSlot", "name": "ImageSlot", "vertices": L.box(0, 0, w, h),
+                "params": {"isReplaceable": True, "imageVertices": L.box(0, 0, 0, 0), "imageWidthPx": 0,
+                           "imageHeightPx": 0, "hasEnabledVariants": False, "variantsParams": []},
+                "domAttributes": {}, "collageProjectItemId": coll["id"]}
+        page = {"id": "", "selectedTemplate": copy.deepcopy(src.get("selectedTemplate", {})),
+                "isOrientationChanged": False, "manipulator": {"editedItemsIds": [], "points": [], "mode": "base"},
+                "itemsIds": [sid, coll["id"]], "itemsGroup": {sid: slot, coll["id"]: coll},
+                "selectedBackgroundColor": self.pages[near_pid].get("selectedBackgroundColor") or DEFAULT_BACKGROUND}
+        return page
+
+    def page_is_empty(self, pid: str) -> bool:
+        items = self.pages[pid]["itemsGroup"].values()
+        return not any((i["type"] == "ImageSlot" and i["params"].get("assetId"))
+                       or (i["type"] == "Text" and (i["params"].get("text") or "").strip())
+                       or i["type"] == "Clipart" for i in items)
+
+    def change_page_count(self, inner_pages: int, insert_after: int | None = None,
+                          remove: list[int] | None = None) -> dict:
+        """Add empty pages after inner page ``insert_after`` (default: at the end) or remove empty pages
+        (``remove``: inner page numbers; default: the last empty ones). Pages are renumbered 1..N as the
+        creator does. Only the layout changes here; the product's page count is set by the caller."""
+        inner = self.inner_pages()
+        cur = len(inner)
+        order = list(self.project["pagesIds"])
+        if inner_pages > cur:
+            k = inner_pages - cur
+            after = cur if insert_after is None else insert_after
+            if not 0 <= after <= cur:
+                raise ValueError(f"insert_after must be 0..{cur}")
+            near = inner[max(after, 1) - 1]
+            new_pages = [self._empty_page_like(near) for _ in range(k)]
+            pos = order.index(inner[after - 1]) + 1 if after else order.index(inner[0])
+            tmp_ids = [f"__new{i}" for i in range(k)]
+            for t, pg in zip(tmp_ids, new_pages):
+                self.pages[t] = pg
+                self.page_kinds[t] = "inner"
+            order[pos:pos] = tmp_ids
+            change = {"added": list(range(after + 1, after + k + 1))}
+        elif inner_pages < cur:
+            k = cur - inner_pages
+            nums = sorted(remove) if remove else [n for n in range(cur, 0, -1) if self.page_is_empty(inner[n - 1])][:k]
+            if len(nums) != k or len(set(nums)) != k:
+                raise ValueError(f"Need {k} empty pages to remove, found {len(nums)}: {sorted(nums)}")
+            busy = [n for n in nums if not 1 <= n <= cur or not self.page_is_empty(inner[n - 1])]
+            if busy:
+                raise ValueError(f"Pages {busy} are not empty; move or remove their photos and texts first")
+            drop = {inner[n - 1] for n in nums}
+            order = [p for p in order if p not in drop]
+            for p in drop:
+                del self.pages[p]
+                del self.page_kinds[p]
+            change = {"removed": sorted(nums)}
+        else:
+            return {"changed": False}
+        # renumber like the creator: ids are positions 1..N
+        old_groups = {p: self.pages[p] for p in order}
+        kinds = {p: self.page_kinds[p] for p in order}
+        self.pages.clear()
+        self.page_kinds.clear()
+        for i, p in enumerate(order, 1):
+            nid = str(i)
+            pg = old_groups[p]
+            pg["id"] = nid
+            self.pages[nid] = pg
+            self.page_kinds[nid] = kinds[p]
+        self.project["pagesIds"] = [str(i) for i in range(1, len(order) + 1)]
+        self.project["currentPageId"] = "1"
+        self.touched = set(self.project["pagesIds"])
+        self.dirty = True
+        change.update({"inner_pages": len(self.inner_pages()), "changed": True})
+        return change
+
     # ---- summaries -----------------------------------------------------------
     def summary(self) -> dict:
         d = self.design

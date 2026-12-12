@@ -46,8 +46,9 @@ Working with the user's own edits
 - Small changes keep the user's layout: restyle_page (margins/gutters/background/fit), set_background for
   many pages at once, swap_photos, move_photo. set_page lays a page out from scratch.
 - list_backups / restore_backup: every save keeps the previous server copy locally.
-- Pages can only be added or removed in the creator (it adds them four at a time); the page count is a
-  product setting.
+- set_page_count adds empty pages (in steps the product allows, 4 for photo books) after a chosen page,
+  or removes empty pages. It changes the price: it reports the old and new price; tell the user.
+  Pages after the insertion point get new numbers.
 
 Album style: follow STYLE.md (call get_style_guide before planning a book). In short:
 - Story about people and places. Select ~40-50% of photos; group photos and everyday moments count.
@@ -335,6 +336,58 @@ def save(design: DesignArg,
     return json.dumps({"saved": True, "version": target.version, "note": note or None, "warnings": warn or None,
                        "tell_user": "Close any open creator tab before a save (it autosaves its older copy) and reload "
                                     f"it now: {creator_url(did)}"}, ensure_ascii=False)
+
+
+@tool
+def set_page_count(design: DesignArg,
+                   pages: Annotated[int, Field(description="New number of inner pages (as the shop counts them, e.g. 28, 32, 36...)")],
+                   insert_after: Annotated[int | None, Field(description="Add the new empty pages after this inner page; default: at the end")] = None,
+                   remove: Annotated[list[int] | None, Field(description="When shrinking: inner page numbers to remove (must be empty); default: the last empty pages")] = None) -> str:
+    """Change the number of pages of the book, like 'Add 4 pages' in the creator, and save at once.
+    Changes the price. Your other unsaved edits are saved with it."""
+    d = _draft(design)
+    did = d.design_id
+    server = client.get_design(did)
+    st = sync.status(server, d)
+    if st["read_only"]:
+        return "NOT CHANGED: " + st["warnings"][0]
+    if server.get("editorDataVersion") != d.version:
+        return ("NOT CHANGED: the design was changed in the browser since you loaded it. Save or drop your edits, "
+                "reload it (open_design reload=true) and try again.")
+    cfg = client.page_count_config(server)
+    if not cfg:
+        return "NOT CHANGED: this product has a fixed number of pages."
+    cur = len(d.inner_pages())
+    product = (server.get("customizedParameters") or {}).get("dynamicPages")
+    if product is not None and product != cur:
+        return f"NOT CHANGED: product says {product} pages but the layout has {cur}; " + " ".join(st["warnings"])
+    if not cfg["min"] <= pages <= cfg["max"] or (pages - cfg["min"]) % cfg["step"]:
+        return f"NOT CHANGED: this product allows {cfg['min']}-{cfg['max']} pages in steps of {cfg['step']}."
+    if pages == cur:
+        return "Nothing to change."
+    before = client.price(did, cur)
+    sync.backup(server)
+    work = Draft(did, server, copy.deepcopy(d.editor), d.version, dict(d.page_kinds), d.photos,
+                 base_editor=d.base_editor)
+    change = work.change_page_count(pages, insert_after, remove)
+    # Order matters: the creator trims pages beyond the product count and appends missing ones at the end.
+    # Growing: raise the count first. Shrinking: save the shorter layout first.
+    if pages > cur:
+        client.set_page_count_parameter(server, pages)
+        try:
+            res = client.save_editor_data(did, work.editor, work.version)
+        except Exception:
+            client.set_page_count_parameter(server, cur)
+            raise
+    else:
+        res = client.save_editor_data(did, work.editor, work.version)
+        client.set_page_count_parameter(server, pages)
+    work.mark_saved(res.get("editorDataVersion"))
+    drafts[did] = Draft.load(client, did)
+    after = client.price(did, pages)
+    return json.dumps({"saved": True, **change, "price_before_pln": before, "price_after_pln": after,
+                       "note": "Pages after the change were renumbered; check open_design before further edits.",
+                       "tell_user": f"Reload the creator tab: {creator_url(did)}"}, ensure_ascii=False)
 
 
 @tool
