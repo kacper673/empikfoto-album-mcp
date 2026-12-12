@@ -273,3 +273,16 @@ def test_status_warnings_and_backups(tmp_path, monkeypatch):
     assert sync.load_backup(d.design_id, 5) == d.editor
     with pytest.raises(ValueError):
         sync.load_backup(d.design_id, 4)
+
+
+def test_no_merge_after_pages_were_inserted():
+    d = make_draft()
+    d.mark_saved(1)
+    latest = _server_copy(d)
+    w = latest.editor["creator"]["work"]["projectsGroup"]["P"]
+    for i in (10, 11, 12, 13):                        # the creator added 4 pages
+        w["pagesIds"].append(str(i)); w["pagesGroup"][str(i)] = page(str(i)); latest.page_kinds[str(i)] = "inner"
+    d.set_page(2, [3, 4])
+    applied, conflicts = sync.rebase(d, latest, force=True)
+    assert applied == [] and "added or removed" in conflicts[0]
+    assert "pages_added_or_removed" in sync.diff(d.base_editor, latest)

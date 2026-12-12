@@ -101,6 +101,18 @@ def diff(base_editor: dict, latest: Draft) -> dict:
     num = lambda aid: byid[aid].n if aid in byid else aid  # noqa: E731
     base_ids, base_pages = _pages(base_editor)
     _, new_pages = _pages(latest.editor)
+    if len(base_ids) != len(latest.project["pagesIds"]):
+        # pages were inserted or removed and the creator renumbered the rest: compare page contents
+        # by photos instead of page ids
+        where = {}
+        for pid in latest.project["pagesIds"]:
+            for s_ in page_signature(new_pages[pid])["slots"]:
+                where.setdefault(s_["asset"], latest.page_label(pid))
+        base_assets = set(base_editor["creator"]["resources"]["assets"]["itemsIds"])
+        return {"pages_added_or_removed": [len(base_ids) - 3, len(latest.project["pagesIds"]) - 3],
+                "note": "Page count changed, so pages after the change were renumbered; reload before editing.",
+                "pages_now": {latest.page_label(pid): latest.page_photos(pid) for pid in latest.project["pagesIds"]},
+                "new_photos": [p.n for p in latest.photos if p.asset_id not in base_assets]}
     changes = []
     for pid in latest.project["pagesIds"]:
         label = latest.page_label(pid)
@@ -149,7 +161,13 @@ def rebase(local: Draft, latest: Draft, force: bool = False) -> tuple[list[str],
     """Put the pages changed in ``local`` onto ``latest`` (modified in place).
     A page that was also changed on the server is a conflict and is left alone unless ``force``.
     Returns (applied page labels, conflicts)."""
-    _, base_pages = _pages(local.base_editor)
+    base_ids, base_pages = _pages(local.base_editor)
+    if len(base_ids) != len(latest.project["pagesIds"]):
+        # the creator numbers pages 1..N and renumbers everything after inserted/removed pages,
+        # so page ids no longer point at the same pages: never merge by id then, not even with force
+        return [], [f"pages were added or removed in the browser ({len(base_ids) - 3} -> "
+                    f"{len(latest.project['pagesIds']) - 3} inner pages), so page numbers moved; "
+                    "reload the design and redo your changes"]
     applied, conflicts = [], []
     for pid in local.touched:
         label = local.page_label(pid)
